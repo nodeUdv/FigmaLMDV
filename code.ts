@@ -1,5 +1,9 @@
+// For VS Code npm tsc being able to watch for changes (auto compile), the folder must be openned.
+// In terminal, use this command: npx tsc --watch
+// ---------------------------------------------------------
+
 // Show the UI
-figma.showUI(__html__, { visible: true, width: 400, height: 50, position: { x: 2, y: 2 }});
+figma.showUI(__html__, { visible: true, width: 400, height: 100, position: { x: 2, y: 2 }});
 
 // Listen for messages from the UI
 figma.ui.onmessage = (msg) => {
@@ -28,12 +32,12 @@ function CloneSelectionInGrid ()
   }
   else
   {
-    const mmSize = 10;
-    const margin = 2 * mmSize;
+    const mmSize = 10; 
+    const margin = 3 * mmSize;
     const a4Width = 210 * mmSize; // A4 width in pixels (assuming 144 PPI)
     const a4Height = 297 * mmSize; // A4 height in pixels
-    const labelWidth = label.width; // Convert mm to pixels (1 mm ≈ 3.7795 px at 144 PPI)
-    const labelHeight = label.height;
+    const w = label.width; // Convert mm to pixels (1 mm ≈ 3.7795 px at 144 PPI)
+    const h = label.height;
 
     // Create an A4 frame
     const a4Frame = figma.createFrame();
@@ -42,19 +46,39 @@ function CloneSelectionInGrid ()
     a4Frame.y = 300;
     a4Frame.name = label.name;
 
-    // Calculate how many labels fit
-    const cols = Math.floor((a4Width - margin) / labelWidth);
-    const rows = Math.floor((a4Height - margin) / labelHeight);
+    // ---- Try both orientations ----
+    const normal = computeGrid(a4Width, a4Height, w, h, margin);
+    const rotated = computeGrid(a4Width, a4Height, h, w, margin);
 
-    // const centerOffset_X = (a4Width - (cols * labelWidth)) / 2;
-    // const centerOffset_Y = (a4Height - (rows * labelHeight)) / 2;
+    // ---- Pick best option ----
+    const useRotation = rotated.total > normal.total;
+    const cols = useRotation ? rotated.cols : normal.cols;
+    const rows = useRotation ? rotated.rows : normal.rows;
 
-    // Duplicate and arrange labels
+    const finalW = useRotation ? h : w;
+    const finalH = useRotation ? w : h;
+
+    // ---- Centering ----
+    const contentW = cols * finalW;
+    const contentH = rows * finalH;
+
+    const offsetX = (a4Width - contentW) / 2; 
+    const offsetY = (a4Height - contentH) / 2; 
+
+    // ---- Clone & place ----
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const copy = label.clone();
-        copy.x = col * labelWidth;
-        copy.y = row * labelHeight;
+
+        const copy = label.clone() as FrameNode;
+
+        copy.x = offsetX + col * finalW;
+        copy.y = offsetY + row * finalH;
+
+        if (useRotation) {
+          copy.rotation = 90; 
+          copy.y += finalH;
+        }
+
         a4Frame.appendChild(copy);
       }
     }
@@ -62,6 +86,27 @@ function CloneSelectionInGrid ()
     figma.currentPage.selection = Array(a4Frame);
   }
 }
+
+function computeGrid(
+  containerW: number,
+  containerH: number,
+  itemW: number,
+  itemH: number,
+  margin: number
+) {
+  const usableW = containerW - margin * 2;
+  const usableH = containerH - margin * 2;
+
+  const cols = Math.floor(usableW / itemW);
+  const rows = Math.floor(usableH / itemH);
+
+  return {
+    cols,
+    rows,
+    total: cols * rows
+  };
+}
+
 
 // Example function to reset
 async function ExportPDF(deleteAfter : boolean)
